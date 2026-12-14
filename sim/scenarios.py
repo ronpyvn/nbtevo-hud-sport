@@ -4,9 +4,12 @@ worker's own log. SIMULATOR ONLY - none of this is a measurement on the car.
   python3 -I sim/scenarios.py          (after ./build.sh and sim/build.sh)"""
 import os, re, shutil, subprocess, sys, tempfile
 
-def run(script, secs, extra=None):
+def run(script, secs, extra=None, files=None):
     root = tempfile.mkdtemp()
     os.makedirs(root + '/d'); os.makedirs(root + '/dev/shmem')
+    for f, text in (files or {}).items():
+        os.makedirs(os.path.dirname(root + '/' + f), exist_ok=True)
+        open(root + '/' + f, 'w').write(text)
     env = dict(os.environ, SIM_CAR='1', SIM_BMP='f80', SIM_ROOT=root, SIM_SCRIPT=script, SIM_ANSMS='40',
                SL_MODE='sport', SL_DIR=root + '/d', SP_LAYOUT='b', SL_SECONDS=str(secs), SP_LOG='1')
     env.update(extra or {})
@@ -81,6 +84,14 @@ check(ev and 'coolant 90 oil -999' in ev[0], 'oil 0 beside a warm coolant shown 
 rows = run('0:hud', 6, {'SP_TEMPS': '1'})
 ev = [s for t, s in rows if 'temperature screen' in s]
 check(ev and 'coolant -999 oil -999' in ev[0], 'no temperatures: dashes: %s' % ev[:1])
+
+# 6. a CarPlay route (librghook's file, the new RAM path of carplay-advanced 1.4.4+ and the old one): no pictures;
+#    route_state 0 (a guidance app open without a route) still draws
+for f in ('dev/shmem/carplaymenu-routeguidance', 'var/iap/pps/routeguidance'):
+    rows = run('0:hud', 6, {}, {f: 'route_state:n:1\n'})
+    check(not any('pictures (' in s for t, s in rows), 'no pictures during a CarPlay route (%s)' % f)
+rows = run('0:hud', 6, {}, {'dev/shmem/carplaymenu-routeguidance': 'route_state:n:0\n'})
+check(any('pictures (' in s for t, s in rows), 'route_state 0: the HUD still draws')
 
 print('sim scenarios: %d checks, %d failed' % (checks, fails))
 sys.exit(1 if fails else 0)

@@ -34,7 +34,7 @@
  *
  * Read-only towards the car's computers: it listens to the rpm and day/night broadcasts; the only requests it can send
  * are OBD 01 0C to the DME (fallback) and one property Get of 05.00 C31. The only HUD calls are the ones
- * hud_call_ok() allows. It never draws while a CarPlay route guides (/var/iap/pps/routeguidance exists) or while another
+ * hud_call_ok() allows. It never draws while a CarPlay route guides (librghook's route file, ROUTE_FILE or ROUTE_FILE_OLD) or while another
  * client draws on 82/00 (the BMW navigation: drawing calls that are not ours, as st1ng's hud.h detects them); it then
  * stops at once without touching the HUD.
  */
@@ -50,7 +50,10 @@
 #include "tvhud.h"
 #include "mhud.h"
 
-#define ROUTE_FILE "/var/iap/pps/routeguidance"
+/* librghook's decoded CarPlay route: in RAM since st1ng's nbtevo-carplay-advanced 1.4.4, on the disk before (1.5.x
+   removes the old one at start). Both read, as jdog-35's worker does since 2026-12-13 (068edcf, car-tested with 1.5.3) */
+#define ROUTE_FILE "/dev/shmem/carplaymenu-routeguidance"
+#define ROUTE_FILE_OLD "/var/iap/pps/routeguidance"
 #define HUD_KEY 0x8200
 
 static volatile int g_stop, g_stop_sig;
@@ -820,12 +823,12 @@ static int clear_hud(void)
 /* A CarPlay route guiding, as st1ng's HUD client decides it: librghook's file says route_state 1 (route active),
    5 (recalculating) or 6 (heading to the route). The file also exists with route_state 0 while a guidance app such as
    Waze is open without a route (car, 2026-11-19). There but unreadable: treated as guiding. */
-static int route_active(void)
+static int route_file_active(const char *path)
 {
     static const char key[] = "route_state:n:";
     char b[512];
     long n, i, k;
-    int fd = open(ROUTE_FILE, QNX_O_RDONLY), rs = -1;
+    int fd = open(path, QNX_O_RDONLY), rs = -1;
     if (fd < 0)
         return 0;
     n = read(fd, b, sizeof b - 1);
@@ -843,6 +846,11 @@ static int route_active(void)
         }
     }
     return rs < 0 || rs == 1 || rs == 5 || rs == 6;
+}
+
+static int route_active(void)
+{
+    return route_file_active(ROUTE_FILE) || route_file_active(ROUTE_FILE_OLD);
 }
 
 static int start_client(int need_hud)
