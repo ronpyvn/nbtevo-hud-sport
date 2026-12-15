@@ -2255,7 +2255,9 @@ static int sp_session(struct svc_cfg *cfg, int dev, u8 white, u32 c_day, u32 c_n
    6WA (BitmapType 0x83, 16-bit ARGB1555; the car showed it sharp on 2026-12-02). A new picture only when the lit
    cells (10), the gear or the mode change; each one replaces the last (one picture per handle in the cluster). */
 /* our two pictures off the HUD: emptied and hidden (before the BMW navigation, a route or another client draws,
-   and at the end) - the simulation showed the last picture staying over the guidance (2026-12-04) */
+   and at the end) - the simulation showed the last picture staying over the guidance (2026-12-04). And panel 1 (the
+   navigation frame) shown again: we hide it while we draw, and on the 6WA the guidance picture (5/6: the BMW
+   navigation's, nbtevo-carplay-advanced's CarPlay arrow) only shows with it visible (car, 2026-12-08). */
 static void bmp_layers_off(void)
 {
     struct hud_call c;
@@ -2266,6 +2268,8 @@ static void bmp_layers_off(void)
     hud_remove_all(&c, 19);
     hud_send(&c, 1000, 0, 0);
     hud_vis(&c, 19, 0);
+    hud_send(&c, 1000, 0, 0);
+    hud_vis(&c, HUD_FRAME, 1);
     hud_send(&c, 1000, 0, 0);
 }
 

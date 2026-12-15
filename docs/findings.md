@@ -647,3 +647,14 @@ From kiem-tra-giao-dien (plugin log, worker log, events.log; engine idling in P,
 - **Shift point from the menu:** the shift-rpm file holds 5,000 (set 2026-12-02), and the HUD took it ("shift point
   5000 rpm").
 - kiem-tra-giao-dien.bat: QNX has no `head`; that line removed.
+
+## 2026-12-15 — with nbtevo-carplay-advanced (CarPlay arrows on the HUD)
+
+- st1ng's nbtevo-carplay-advanced (1.5.3) draws CarPlay turn-by-turn on a 6WA HUD itself (polygons on the navigation's
+  handles: 1 frame, 2 street, 3 distance, 4 unit, 5/6 picture; README: tested on a BMW F30 NBT Evo ID5 1803). It writes
+  the route to /dev/shmem/carplaymenu-routeguidance; we step aside while route_state is 1/5/6 (ported from jdog-35).
+- Gap found: stepping aside removed our picture but left **panel 1 hidden** (we hide it while drawing, see the black
+  trapezoid). On the 6WA the 5/6 picture only shows with panel 1 visible (car, 2026-12-08), so CarPlay's arrow would
+  likely have stayed invisible. bmp_layers_off() now shows panel 1 again (also before the BMW navigation and at the
+  end). SIM: hidden while we draw, shown when the route starts (scenario 8). Not yet with carplay-advanced in the car.
+- kiem-tra-giao-dien.bat also lists carplay-advanced's folders and the route files.

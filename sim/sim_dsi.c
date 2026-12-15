@@ -396,7 +396,13 @@ static void cluster_call(u16 fkt, const u8 *p, u32 n)
     switch (fkt) {
     case 0x220: g_s[h].n = 0; free(g_s[h].bmp); g_s[h].bmp = 0; break;
     case 0x21B: if (n >= 3) g_s[h].fill = p[2]; break;
-    case 0x204: if (n >= 3) g_s[h].vis = p[2]; break;
+    case 0x204:
+        if (n >= 3) {
+            g_s[h].vis = p[2];
+            if (h == 1 && getenv("SIM_VISLOG")) /* SIM_VISLOG: panel 1's visibility, as a worker log line */
+                { printf("%7u s  shiftlight: sim: panel 1 visible %d\n", (now_ms() - g_t0) / 1000u, p[2]); fflush(stdout); }
+        }
+        break;
     case 0x20E: /* [hide][show] */
         if (n >= 4) {
             int b = p[2] << 8 | p[3];

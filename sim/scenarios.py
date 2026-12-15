@@ -97,5 +97,21 @@ check(any('pictures (' in s for t, s in rows), 'route_state 0: the HUD still dra
 rows = run('0:hud', 5, {'SL_DIR': '/d'}, {'d/shift-rpm': '6000\n'})
 check(any('shift 6000' in s or 'shift point 6000' in s for t, s in rows), 'shift point from the menu file: %s' % [s for t, s in rows if 'shift' in s][:2])
 
+# 8. a CarPlay route starting while we draw: our picture goes and panel 1 (the guidance frame, hidden while we draw)
+#    is shown again, or a 6WA would not show CarPlay Advanced's arrow on 5/6 (car finding 2026-12-08)
+import time as _t
+root = tempfile.mkdtemp(); os.makedirs(root + '/d'); os.makedirs(root + '/dev/shmem')
+env = dict(os.environ, SIM_CAR='1', SIM_BMP='f80', SIM_ROOT=root, SIM_SCRIPT='0:hud', SIM_ANSMS='40', SL_MODE='sport',
+           SL_DIR=root + '/d', SP_LAYOUT='b', SL_SECONDS='12', SP_LOG='1', SIM_VISLOG='1', SP_TX='1')
+pr = subprocess.Popen(['out/hudsim'], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+_t.sleep(5)
+open(root + '/dev/shmem/carplaymenu-routeguidance', 'w').write('route_state:n:1\n')
+out = pr.communicate(timeout=60)[0].decode('latin-1')
+shutil.rmtree(root, ignore_errors=True)
+vis = re.findall(r'panel 1 visible (\d)', out)
+check(vis[:1] == ['0'], 'panel 1 hidden while we draw: %s' % vis)
+check(vis[-1:] == ['1'], 'panel 1 shown again for the CarPlay route: %s' % vis)
+check('CarPlay route' in out or 'route' in out.lower(), 'the worker saw the route')
+
 print('sim scenarios: %d checks, %d failed' % (checks, fails))
 sys.exit(1 if fails else 0)
