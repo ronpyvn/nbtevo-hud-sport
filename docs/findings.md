@@ -630,3 +630,6 @@ lzma, LZSS, LZ4, LZF), 000025A6 002.117.055 (main MCU program, plain Thumb, file
 - Fix (kit-f80 cai-hud-tx1 / cai-hud-bitmap / bo-hud-bitmap): copy to `shiftlight-worker.so.moi`, `mv -f` over the
   worker, check the size, recreate `on`, then SIGTERM the running worker (SLP_PID) so the plugin's watcher starts the
   new file (≤ ~20 s). Not yet run on the car.
+- CAR (2026-12-15 09:23–09:25): the renamed install worked ("DA CAI HUD BITMAP", worker 264,476 bytes on the head
+  unit, sport-style curve, tx 1). Owner, 09:29: the HUD shows all its information. Picture timing of the curve style
+  and the temperature source still to be read from the logs.
