@@ -633,3 +633,17 @@ lzma, LZSS, LZ4, LZF), 000025A6 002.117.055 (main MCU program, plain Thumb, file
 - CAR (2026-12-15 09:23–09:25): the renamed install worked ("DA CAI HUD BITMAP", worker 264,476 bytes on the head
   unit, sport-style curve, tx 1). Owner, 09:29: the HUD shows all its information. Picture timing of the curve style
   and the temperature source still to be read from the logs.
+
+## 2026-12-15 09:30 — CAR (F30 N20): styles, temperatures and shift point confirmed
+
+From kiem-tra-giao-dien (plugin log, worker log, events.log; engine idling in P, cold start):
+- **CDS `engine.temperature` exists on this car** and reaches the plugin: `{"temperature":{"engine":30,"oil":30}}` at
+  start, then engine 30→34 while oil 30→32 in ~60 s, later coolant 51 / oil 41. "engine" rising faster than oil fits a
+  coolant reading (still worth one look against the iDrive/cluster value when warm). No oil-0 placeholder seen.
+- **Temperature screen drawn on the HUD:** 5,192 bytes, 310 ms, accepted.
+- **Curve style on the HUD:** 9,424 bytes a picture (larger than the sim estimate: gear P and COMFORT), 53 of 53
+  accepted, sent 255 ms avg, drawn 246 ms avg / 285 max. So tx 1 keeps ~250–330 ms a picture up to 9.4 KB.
+- **Live switches work:** style m ↔ curve and screen revs ↔ temperatures from the iDrive menu, within a second.
+- **Shift point from the menu:** the shift-rpm file holds 5,000 (set 2026-12-02), and the HUD took it ("shift point
+  5000 rpm").
+- kiem-tra-giao-dien.bat: QNX has no `head`; that line removed.
