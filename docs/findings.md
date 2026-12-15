@@ -619,3 +619,14 @@ lzma, LZSS, LZ4, LZF), 000025A6 002.117.055 (main MCU program, plain Thumb, file
   showed. It now follows the iDrive menu's "Shift point" (shift-rpm, 5,000–6,500; default 5,500 when never set),
   read once a second; event "bitmap HUD: shift point N rpm". SP_SHIFT overrides. Sim check 7.
 - The band still reads 0–8,000 (the 6WA's own scale); the N20 fills it to ~7/8.
+
+## 2026-12-15 — CAR LOG: no worker since 2026-12-10 07:43 reached the car
+
+- hud-tool-result.txt, cai-hud-tx1 on 2026-12-10 15:45 and 2026-12-12 17:13: `cp: Can't open destination file
+  (.../shiftlight-worker.so): Resource busy`. The `&&` chain stopped there; the worker stayed the 313,504-byte file of
+  2026-12-10 07:43 (UTC), the tx 1 build the owner called "very smooth". So the clean-up, the NBT-load work, the faster
+  tyre screen, the styles, the temperatures and the shift point never ran on the car. The menu did change:
+  cai-menu-giao-dien.bat puts its files in by rename (`mv -f`), which QNX allowed over the loaded libShiftLight.so.
+- Fix (kit-f80 cai-hud-tx1 / cai-hud-bitmap / bo-hud-bitmap): copy to `shiftlight-worker.so.moi`, `mv -f` over the
+  worker, check the size, recreate `on`, then SIGTERM the running worker (SLP_PID) so the plugin's watcher starts the
+  new file (≤ ~20 s). Not yet run on the car.
