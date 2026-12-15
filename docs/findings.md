@@ -610,3 +610,12 @@ lzma, LZSS, LZ4, LZF), 000025A6 002.117.055 (main MCU program, plain Thumb, file
 - NOT YET ON THE CAR: whether this F80's NBT publishes engine.temperature to a plugin at all, and whether "engine" is
   the coolant. The plugin log ("car: engine.temperature coolant .. oil .. ('raw')") and events.log ("temperature
   screen coolant .. oil ..") will say; compare with the iDrive or cluster reading.
+
+## 2026-12-15 — the car is an F30 (N20) with an F80 6WA cluster; the shift point follows the menu
+
+- Correction from the owner: the test car is an **F30 with an N20**, fitted with an F80 M3 6WA cluster and the factory
+  HUD (not an F80). Cluster and HUD findings stand; engine-specific ones (S55 rows in research-2026-12-14) do not.
+- The bitmap HUD's shift point was a fixed 7,200 rpm (the M3's). The N20's limiter is ~7,000, so the red shift never
+  showed. It now follows the iDrive menu's "Shift point" (shift-rpm, 5,000–6,500; default 5,500 when never set),
+  read once a second; event "bitmap HUD: shift point N rpm". SP_SHIFT overrides. Sim check 7.
+- The band still reads 0–8,000 (the 6WA's own scale); the N20 fills it to ~7/8.

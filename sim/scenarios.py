@@ -93,5 +93,9 @@ for f in ('dev/shmem/carplaymenu-routeguidance', 'var/iap/pps/routeguidance'):
 rows = run('0:hud', 6, {}, {'dev/shmem/carplaymenu-routeguidance': 'route_state:n:0\n'})
 check(any('pictures (' in s for t, s in rows), 'route_state 0: the HUD still draws')
 
+# 7. the shift point is the menu's (the rpm file), not a fixed 7,200: an N20 never reaches 7,200
+rows = run('0:hud', 5, {'SL_DIR': '/d'}, {'d/shift-rpm': '6000\n'})
+check(any('shift 6000' in s or 'shift point 6000' in s for t, s in rows), 'shift point from the menu file: %s' % [s for t, s in rows if 'shift' in s][:2])
+
 print('sim scenarios: %d checks, %d failed' % (checks, fails))
 sys.exit(1 if fails else 0)

@@ -2,6 +2,8 @@
 #include "mhud.h"
 #include "mhud_data.h"
 #include "mhud_curve.h"
+
+int mh_shift = MH_SHIFT_DEFAULT;
 #include "sltypes.h"
 
 #define MH_WHITE 0xF4F4F4u

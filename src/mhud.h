@@ -7,7 +7,11 @@
 #ifndef SL_MHUD_H
 #define SL_MHUD_H
 #include "bitmap.h"
-#define MH_SHIFT 7200
+/* the shift point (rpm): red from here. The iDrive menu's "Shift point", set by the worker; default 6,500 (the test F30
+   has an N20, limiter ~7,000: the old fixed 7,200 of the M3 was never reached) */
+extern int mh_shift;
+#define MH_SHIFT mh_shift
+#define MH_SHIFT_DEFAULT 6500
 /* the HUD styles (sport-style: m | curve), chosen in the iDrive menu or by chon-giao-dien.bat */
 enum { MH_STYLE_M, MH_STYLE_CURVE, MH_STYLE_N };
 /* the oil and coolant screen; C, < -99 unknown */

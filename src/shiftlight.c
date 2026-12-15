@@ -2299,6 +2299,16 @@ static int bmp_temps_on(void)
    MGD4096's Gauge App saw at the start (its commit c3742f9) */
 static int temp_ok(int t) { return t >= -40 && t <= 200 ? t : SL_TEMP_NONE; }
 
+/* the shift point of the bitmap HUD: the iDrive menu's "Shift point" (SLP_F_RPM, cfg->rpm, read once a second);
+   SP_SHIFT overrides. It was a fixed 7,200 (the M3's) until 2026-12-15: never reached by the test F30's N20. */
+static int bmp_shift(const struct svc_cfg *cfg)
+{
+    const char *e = getenv("SP_SHIFT");
+    if (e && *e)
+        return (int)env_num("SP_SHIFT", MH_SHIFT_DEFAULT, 3000, 8000);
+    return cfg->rpm >= 3000 && cfg->rpm <= 8000 ? cfg->rpm : MH_SHIFT_DEFAULT;
+}
+
 static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
 {
     struct sp_cfg K;
@@ -2334,7 +2344,7 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
     int was_moving = 1;
     int l_gcode = -2, tseen = 0, hyst = (int)env_num("SP_HYST", 60, 0, 200);
     u32 gseen = 0;
-    int style = bmp_style(), temps = bmp_temps_on(), temps_shown = 0, d_cool = SL_TEMP_NONE - 1, d_oil = SL_TEMP_NONE - 1;
+    int style = (mh_shift = bmp_shift(cfg), bmp_style()), temps = bmp_temps_on(), temps_shown = 0, d_cool = SL_TEMP_NONE - 1, d_oil = SL_TEMP_NONE - 1;
 
     sp_read_cfg(&K);
     svc_read(cfg);
@@ -2406,8 +2416,8 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
         hud_send(&c[0], 1000, 0, 0);
         hud_vis(&c[0], 16, s16);
         hud_send(&c[0], 1000, 0, 0);
-        snprintf(b, sizeof b, "bitmap HUD: panel 1 %s, 16 emptied and %s, one picture (19), tx %u, style %s",
-                 fr ? "shown" : "hidden", s16 ? "shown" : "hidden", g_bmp_tx, style == MH_STYLE_CURVE ? "curve" : "m");
+        snprintf(b, sizeof b, "bitmap HUD: panel 1 %s, 16 emptied and %s, one picture (19), tx %u, style %s, shift %d",
+                 fr ? "shown" : "hidden", s16 ? "shown" : "hidden", g_bmp_tx, style == MH_STYLE_CURVE ? "curve" : "m", mh_shift);
         svc_event(b);
     }
     hud_vis(&c[0], H, 1);
@@ -2464,6 +2474,15 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                 if (tn != temps) {
                     temps = tn;
                     snprintf(b, sizeof b, "bitmap HUD: screen %s", temps ? "temperatures" : "revs");
+                    svc_event(b);
+                }
+            }
+            {
+                int sh = bmp_shift(cfg);
+                if (sh != mh_shift) {
+                    mh_shift = sh;
+                    d_lit = -1;
+                    snprintf(b, sizeof b, "bitmap HUD: shift point %d rpm", sh);
                     svc_event(b);
                 }
             }
