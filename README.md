@@ -14,7 +14,7 @@ instrument cluster's HUDTerminal (MOST FBlock 0x82):
 - the drive mode;
 - a tyre-pressure screen.
 
-Test car: 2015 F80 M3, 6WA (Continental / Jade) cluster, NBT EVO N18092I.
+Test car: BMW F30 fitted with an F80 M3 6WA (Continental / Jade) cluster and the factory HUD, NBT EVO N18092I.
 
 ### What works (seen in the car)
 
@@ -130,7 +130,7 @@ red from 130 °C oil / 115 °C coolant; "--" and an empty bar when the car sends
 - chế độ lái;
 - màn áp suất lốp.
 
-Xe thử: F80 M3 2015, đồng hồ 6WA, đầu NBT EVO N18092I.
+Xe thử: BMW F30 lắp cụm đồng hồ 6WA của F80 M3 và HUD zin, đầu NBT EVO N18092I.
 
 ### Đã làm được (đã thấy trên xe)
 
