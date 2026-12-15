@@ -670,3 +670,10 @@ From kiem-tra-giao-dien (plugin log, worker log, events.log; engine idling in P,
 - SIM (6WA draw 246 ms, launch with two shifts, sim/scenarios.py 9): rising lag median ~530 ms without, ~260–280 ms
   with the look-ahead (300 ms, at most +500 rpm ahead). Cost: the one picture after a shift can stand ~1,200 rpm
   high (~840 without). Now on by default; sport-pred "off" (chon-giao-dien.bat 4/5) turns it off. Not yet on the car.
+- **Owner 18:31: no prediction - real revs only.** The look-ahead is removed from the code (not just off); the band
+  shows the newest CD0 reading. SIM with real revs: rising lag median ~510 ms (scenario 9).
+- What is left to try with real revs: whether the ~246 ms wait is drawing or a fixed answer delay (it is the same for
+  every size and for tx 0 / tx 1). sport-sync "2" (chon-giao-dien.bat 4; 5 = back to normal) waits after every 2nd
+  picture so one goes while the cluster still draws. If the cluster really draws (as the simulator models it), the
+  wait doubles and the band gets slower (sim 515 -> 640 ms): the worker then goes back to waiting after every picture
+  by itself (a wait > 380 ms; event "back to waiting after every picture"). Not yet on the car.

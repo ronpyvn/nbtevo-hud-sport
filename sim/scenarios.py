@@ -113,8 +113,9 @@ check(vis[:1] == ['0'], 'panel 1 hidden while we draw: %s' % vis)
 check(vis[-1:] == ['1'], 'panel 1 shown again for the CarPlay route: %s' % vis)
 check('CarPlay route' in out or 'route' in out.lower(), 'the worker saw the route')
 
-# 9. the band's lag behind the engine (SIM_LAGLOG: each drawn picture against the launch profile, a 6WA that takes
-#    246 ms to draw a picture as the car's log shows): the look-ahead (on by default) keeps the rising lag down
+# 9. the band's lag behind the engine with real revs only (SIM_LAGLOG: each drawn picture against the launch profile,
+#    a 6WA that takes 246 ms to draw a picture as in the car's log); and the sport-sync 2 test falling back by itself
+#    when the cluster really draws (the wait doubles)
 def lag_run(extra):
     root = tempfile.mkdtemp(); os.makedirs(root + '/d'); os.makedirs(root + '/dev/shmem')
     env = dict(os.environ, SIM_CAR='1', SIM_BMP='f80', SIM_ROOT=root, SIM_SCRIPT='0:hud', SIM_PULL='2000',
@@ -128,9 +129,12 @@ def lag_run(extra):
         if 900 < ph < 2000 or 2600 < ph < 4100 or 4700 < ph < 7000:
             lags.append(int(m.group(4)))
     lags.sort()
-    return lags[len(lags) // 2] if lags else 9999
-on, off = lag_run({}), lag_run({'SP_PRED': '0'})
-check(on < 350 and on < off - 100, 'rising lag with the look-ahead %d ms, without %d ms' % (on, off))
+    return (lags[len(lags) // 2] if lags else 9999), out
+lag1, out1 = lag_run({})
+check(0 < lag1 < 700, 'rising lag with real revs %d ms' % lag1)
+check(re.search(r'shown (\d+) at', out1) and not re.search(r'pred', out1), 'no prediction')
+lag2, out2 = lag_run({'SP_SYNCN': '2'})
+check('back to waiting after every picture' in out2, 'sport-sync 2 falls back when the cluster really draws (lag %d ms)' % lag2)
 
 print('sim scenarios: %d checks, %d failed' % (checks, fails))
 sys.exit(1 if fails else 0)

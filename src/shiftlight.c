@@ -51,7 +51,6 @@
 #include "mhud.h"
 #ifdef HUDSIM
 void sim_shown(int rpm); /* sim/sim_dsi.c: the revs of a drawn rev picture */
-int printf(const char *, ...);
 #endif
 
 /* librghook's decoded CarPlay route: in RAM since st1ng's nbtevo-carplay-advanced 1.4.4, on the disk before (1.5.x
@@ -374,12 +373,6 @@ static int g_no_answers;
 static u16 g_veh;
 static volatile u32 g_bc_seq, g_bc_us;
 static volatile int g_bc_rpm;
-/* the rev slope (rpm/s) from every CD0 reading as it comes (the receive thread), the mean of the last two steps; after a
-   sudden drop (a shift: a step below -3000 rpm/s) the drop alone. The drawing loop blocks ~250-350 ms a picture and saw
-   only one reading in three: its slope trailed a whole picture behind (sim 2026-12-15). */
-static volatile int g_bc_slope;
-static int bc_prev_rpm, bc_prev_inst;
-static u32 bc_prev_us;
 /* revs older than this are not shown (SP_RPM_STALE_MS, default 500: five missed CD0 readings at ~10 a second) */
 static u32 g_rpm_stale_us = 500000u;
 static volatile int g_night = -1; /* -1 unknown, 0 day, 1 night */
@@ -652,17 +645,7 @@ static void on_msg(const struct dsi_msg *m)
     }
     if (m->fb == 0x05 && m->inst == 0x00 && m->op == 0xC && normal && g_veh && m->src == g_veh) {
         if (m->fkt == 0xCD0 && m->len >= 2) {
-            int r = (m->p[0] << 8 | m->p[1]) >> 2;
-            u32 dt = m->t_us - bc_prev_us;
-            if (bc_prev_us && dt >= 20000u && dt <= 400000u) {
-                int inst = sl_sdiv((r - bc_prev_rpm) * 1000, (int)(dt / 1000u));
-                g_bc_slope = inst <= -3000 ? inst : (inst + bc_prev_inst) / 2;
-                bc_prev_inst = inst;
-            } else
-                g_bc_slope = bc_prev_inst = 0;
-            bc_prev_rpm = r;
-            bc_prev_us = m->t_us;
-            g_bc_rpm = r;
+            g_bc_rpm = (m->p[0] << 8 | m->p[1]) >> 2;
             g_bc_us = m->t_us;
             SL_BARRIER();
             g_bc_seq++;
@@ -2333,12 +2316,12 @@ static int bmp_shift(const struct svc_cfg *cfg)
     return cfg->rpm >= 3000 && cfg->rpm <= 8000 ? cfg->rpm : MH_SHIFT_DEFAULT;
 }
 
-/* the look-ahead setting (sport-pred: off; anything else or no file: on) */
-static int bmp_pred_file(void)
+/* the drawn-wait setting (sport-sync: "2" = every 2nd picture, a car test; else 1) */
+static int bmp_sync_file(void)
 {
     char pp[200], bb[8];
-    snprintf(pp, sizeof pp, "%s/sport-pred", g_dir);
-    return read_small(pp, bb, sizeof bb) > 1 && bb[0] == 'o' && bb[1] == 'f' ? 0 : 1;
+    snprintf(pp, sizeof pp, "%s/sport-sync", g_dir);
+    return read_small(pp, bb, sizeof bb) > 0 && bb[0] == '2' ? 2 : 1;
 }
 
 static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
@@ -2360,18 +2343,17 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
     int tyre_demo = dev ? (int)env_num("SP_TYRE_DEMO", 0, 0, 1) : 0, tyres_on = 0, d_tp[4] = { -9, -9, -9, -9 },
         d_tt[4] = { -9, -9, -9, -9 };
     u32 t_tyre_ask = 0, t_stopped = now_us();
-    /* catching up with the engine (owner 14:39: the band lags the revs): the revs come ~N times a second (CD0) and a
-       picture takes ~T ms to reach the HUD, so the band is drawn where the revs WILL be: rpm + slope x (age + T) */
-    /* 2026-12-15 (owner: the band still trails the cluster): on by default now that each picture waits until drawn (no
-       queue on the car: 0 not confirmed), with the slope from every reading (g_bc_slope), at most 300 ms and 500 rpm
-       ahead. Sim (6WA draw 246 ms, a launch with shifts): rising lag median ~530 -> ~270 ms; one picture after a shift
-       up to ~1,200 rpm high (was ~840). sport-pred "off" (or SP_PRED=0) turns it off. */
-    int slope = 0, pred = (int)env_num("SP_PRED", bmp_pred_file(), 0, 1),
-        lead_max = (int)env_num("SP_PREDMAX", 300, 0, 800),
-        pred_down = (int)env_num("SP_PREDDOWN", 0, 0, 1), add_max = (int)env_num("SP_PREDADD", 500, 0, 2500);
+    /* The revs drawn are the real ones only: the newest CD0 reading, no look-ahead. The owner forbade predicting the
+       revs (2026-12-15 18:31); the look-ahead (SP_PRED) and its slope are gone. */
     u32 bmp_min_us = env_num("SP_BMPMIN", 0, 0, 2000) * 1000u, sync_sum = 0, sync_n = 0, sync_max = 0, sync_miss = 0;
     int sync_on = (int)env_num("SP_SYNC", 1, 0, 1), nocrop = (int)env_num("SP_NOCROP", 0, 0, 1);
-    u32 p_seq = 0, bc_n = 0, t_rate = now_us(), bc_rate = 0, ms_ema = 250;
+    /* sport-sync "2" (SP_SYNCN=2), a car test: wait for the drawn answer after every 2nd rev picture, so one picture is
+       sent while the cluster still draws the one before. Real revs only. Helps only if the ~246 ms wait (car 2026-12-15,
+       the same for every size) is a fixed answer delay rather than drawing; if the cluster draws for real, the wait
+       doubles (~490 ms; the simulator shows the band slower, 515 -> 640 ms): back to every picture by itself when a
+       wait passes 380 ms or goes unanswered. */
+    int sync_every = (int)env_num("SP_SYNCN", bmp_sync_file(), 1, 2), unsynced = 0;
+    u32 p_seq = 0, bc_n = 0, t_rate = now_us(), bc_rate = 0;
     char gear = 0, d_gear = 1, d_mode[16], b[200];
     const char *mode_txt = "";
     u16 H = 19;
@@ -2453,8 +2435,9 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
         hud_send(&c[0], 1000, 0, 0);
         hud_vis(&c[0], 16, s16);
         hud_send(&c[0], 1000, 0, 0);
-        snprintf(b, sizeof b, "bitmap HUD: panel 1 %s, 16 emptied and %s, one picture (19), tx %u, style %s, shift %d",
-                 fr ? "shown" : "hidden", s16 ? "shown" : "hidden", g_bmp_tx, style == MH_STYLE_CURVE ? "curve" : "m", mh_shift);
+        snprintf(b, sizeof b, "bitmap HUD: panel 1 %s, 16 emptied and %s, one picture (19), tx %u, style %s, shift %d, "
+                 "drawn wait every %d", fr ? "shown" : "hidden", s16 ? "shown" : "hidden", g_bmp_tx,
+                 style == MH_STYLE_CURVE ? "curve" : "m", mh_shift, sync_every);
         svc_event(b);
     }
     hud_vis(&c[0], H, 1);
@@ -2563,8 +2546,7 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                     svc_log(b);
                 l_gcode = cfg->car.v[2];
             }
-            if (g_bc_seq != p_seq) { /* a new rev sample (its slope comes from the receive thread: g_bc_slope) */
-                slope = g_bc_slope;
+            if (g_bc_seq != p_seq) { /* a new rev reading (counted for the log) */
                 p_seq = g_bc_seq;
                 bc_n++;
             }
@@ -2572,28 +2554,6 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                 bc_rate = bc_n;
                 bc_n = 0;
                 t_rate = now;
-            }
-            if (pred && rpm > 0) {
-                int lead = (int)(us_since(g_bc_us, now) / 1000u) + (int)ms_ema, add;
-                if (lead > lead_max)
-                    lead = lead_max;
-                add = sl_sdiv(slope * lead, 1000);
-                if (add < 0 && !pred_down) /* a falling rev (a shift): the sample already shows the drop; guessing
-                                              further down overshot in the simulation (sim 15:0x) */
-                    add = 0;
-                if (add > add_max) /* at most SP_PREDADD rpm ahead (500): a guess past a shift shows for a whole picture */
-                    add = add_max;
-                if (add < -2500)
-                    add = -2500;
-                rpm += add;
-#ifdef HUDSIM
-                if (getenv("SIM_PREDLOG"))
-                    printf("pred: rpm %d slope %d lead %d add %d\n", rpm - add, slope, lead, add);
-#endif
-                if (rpm < 600)
-                    rpm = 600;
-                if (rpm > 9000)
-                    rpm = 9000;
             }
         }
         if (style_tv) {
@@ -2746,7 +2706,7 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
            cannot know whether the cluster draws each picture as it acknowledges it or queues them: at most one
            picture per SP_BMPMIN ms (200 = 5 a second) and no look-ahead by default until the car's log says more */
         if ((lit != d_lit && now - t_band >= bmp_min_us &&
-             (demo || g_bc_seq != sent_seq || (pred && slope > 0))) ||
+             (demo || g_bc_seq != sent_seq)) ||
             gear != d_gear ||
             !str_eq(mode_txt, d_mode)) {
             u32 ts = now_us(), ms;
@@ -2772,11 +2732,12 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                 } else
                     op = hud_bitmap_try(H, &g_bmp, 1000, &bytes);
                 g_bmp_x = g_bmp_y = 0;
-                if (sync_on && op == HUD_OP_RESULTACK) { /* wait until it is drawn (see hud_drawn) */
+                if (sync_on && op == HUD_OP_RESULTACK && ++unsynced >= sync_every) { /* wait until drawn (hud_drawn) */
                     int d = hud_drawn(H);
 #ifdef HUDSIM
                     sim_shown(r);
 #endif
+                    unsynced = 0;
                     if (d < 0)
                         sync_miss++;
                     else {
@@ -2784,6 +2745,12 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                         sync_n++;
                         if ((u32)d > sync_max)
                             sync_max = (u32)d;
+                    }
+                    if (sync_every > 1 && (d < 0 || d > 380)) {
+                        sync_every = 1;
+                        snprintf(b, sizeof b, "bitmap HUD: drawn wait %d ms with a picture ahead: back to waiting after "
+                                              "every picture", d);
+                        svc_event(b);
                     }
                 }
             } else {
@@ -2795,7 +2762,6 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                 op = hud_bitmap_try(H, &g_bmp, 1000, &bytes);
             }
             ms = (now_us() - ts) / 1000u;
-            ms_ema = (ms_ema * 3 + ms) >> 2;
             sends++;
             ms_sum += ms;
             if (ms > ms_max)
