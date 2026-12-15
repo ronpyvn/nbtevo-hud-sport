@@ -677,3 +677,7 @@ From kiem-tra-giao-dien (plugin log, worker log, events.log; engine idling in P,
   picture so one goes while the cluster still draws. If the cluster really draws (as the simulator models it), the
   wait doubles and the band gets slower (sim 515 -> 640 ms): the worker then goes back to waiting after every picture
   by itself (a wait > 380 ms; event "back to waiting after every picture"). Not yet on the car.
+- 2026-12-15 18:40 owner: "smooth and accurate" with real revs. The band now follows the revs in 40-rpm steps (the
+  drawing's own resolution; was 80) and the anti-flicker margin (60 rpm) applies only below 1,500 rpm (idle wobble);
+  before, any change under ~60–100 rpm was never drawn at any revs. SIM: idle 20 s still 5 pictures; a launch 39
+  pictures (36 before), the error there being the cluster's ~0.5 s, not the rounding. The pace stays the 6WA's.

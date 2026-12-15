@@ -2361,7 +2361,11 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
     /* the tyre screen after this long stopped (sport-tyre-delay seconds, SP_TYRE_DELAY; 2, was a fixed 5) */
     u32 tyre_delay_us = 2000000u;
     int was_moving = 1;
-    int l_gcode = -2, tseen = 0, hyst = (int)env_num("SP_HYST", 60, 0, 200);
+    /* 2026-12-15 (owner: smooth and accurate, real revs): the band in 40-rpm steps (the drawing's own resolution;
+       was 80), and the anti-flicker margin only at idle (below SP_IDLEMAX, 1500 rpm), where the revs wobble; above
+       it every 40-rpm change is drawn. The cluster's ~4 pictures a second stay the limit. */
+    int l_gcode = -2, tseen = 0, hyst = (int)env_num("SP_HYST", 60, 0, 200),
+        idle_max = (int)env_num("SP_IDLEMAX", 1500, 0, 9000);
     u32 gseen = 0;
     int style = (mh_shift = bmp_shift(cfg), bmp_style()), temps = bmp_temps_on(), temps_shown = 0, d_cool = SL_TEMP_NONE - 1, d_oil = SL_TEMP_NONE - 1;
 
@@ -2565,11 +2569,11 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                 for (r = lo + step; r <= rpm && lit < 10; r += step)
                     lit++;
             }
-        } else /* the M band: in 80-rpm steps (2 px on the flat part); the shift colour at once */
-            lit = rpm <= 0 ? 0 : rpm >= MH_SHIFT ? 10000 : (int)sl_udiv((u32)rpm + 40u, 80u) * 80;
-        if (!style_tv && d_lit > 0 && d_lit < 10000 && lit > 0 && lit < 10000 &&
+        } else /* the M band: in 40-rpm steps (its drawing resolution); the shift colour at once */
+            lit = rpm <= 0 ? 0 : rpm >= MH_SHIFT ? 10000 : (int)sl_udiv((u32)rpm + 20u, 40u) * 40;
+        if (!style_tv && d_lit > 0 && d_lit < 10000 && lit > 0 && lit < idle_max && d_lit < idle_max &&
                  (rpm > d_lit ? rpm - d_lit : d_lit - rpm) < hyst)
-            lit = d_lit; /* hysteresis: idle revs wobbling across an 80-rpm step no longer send a new picture 3 times a
+            lit = d_lit; /* hysteresis at idle: revs wobbling across a 40-rpm step no longer send a new picture 3 times a
                             second (MOST and NBT load for nothing); a real change of >= SP_HYST rpm (60) still does */
         if (temps) { /* the oil and coolant screen instead of the revs: a new picture when a value changes by 1 C */
             int cool = temp_ok(cfg->car.v[7]), oil = temp_ok(cfg->car.v[8]);
