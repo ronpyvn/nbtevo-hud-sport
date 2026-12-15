@@ -49,6 +49,10 @@
 #include "bitmap.h"
 #include "tvhud.h"
 #include "mhud.h"
+#ifdef HUDSIM
+void sim_shown(int rpm); /* sim/sim_dsi.c: the revs of a drawn rev picture */
+int printf(const char *, ...);
+#endif
 
 /* librghook's decoded CarPlay route: in RAM since st1ng's nbtevo-carplay-advanced 1.4.4, on the disk before (1.5.x
    removes the old one at start). Both read, as jdog-35's worker does since 2026-12-13 (068edcf, car-tested with 1.5.3) */
@@ -370,6 +374,12 @@ static int g_no_answers;
 static u16 g_veh;
 static volatile u32 g_bc_seq, g_bc_us;
 static volatile int g_bc_rpm;
+/* the rev slope (rpm/s) from every CD0 reading as it comes (the receive thread), the mean of the last two steps; after a
+   sudden drop (a shift: a step below -3000 rpm/s) the drop alone. The drawing loop blocks ~250-350 ms a picture and saw
+   only one reading in three: its slope trailed a whole picture behind (sim 2026-12-15). */
+static volatile int g_bc_slope;
+static int bc_prev_rpm, bc_prev_inst;
+static u32 bc_prev_us;
 /* revs older than this are not shown (SP_RPM_STALE_MS, default 500: five missed CD0 readings at ~10 a second) */
 static u32 g_rpm_stale_us = 500000u;
 static volatile int g_night = -1; /* -1 unknown, 0 day, 1 night */
@@ -642,7 +652,17 @@ static void on_msg(const struct dsi_msg *m)
     }
     if (m->fb == 0x05 && m->inst == 0x00 && m->op == 0xC && normal && g_veh && m->src == g_veh) {
         if (m->fkt == 0xCD0 && m->len >= 2) {
-            g_bc_rpm = (m->p[0] << 8 | m->p[1]) >> 2;
+            int r = (m->p[0] << 8 | m->p[1]) >> 2;
+            u32 dt = m->t_us - bc_prev_us;
+            if (bc_prev_us && dt >= 20000u && dt <= 400000u) {
+                int inst = sl_sdiv((r - bc_prev_rpm) * 1000, (int)(dt / 1000u));
+                g_bc_slope = inst <= -3000 ? inst : (inst + bc_prev_inst) / 2;
+                bc_prev_inst = inst;
+            } else
+                g_bc_slope = bc_prev_inst = 0;
+            bc_prev_rpm = r;
+            bc_prev_us = m->t_us;
+            g_bc_rpm = r;
             g_bc_us = m->t_us;
             SL_BARRIER();
             g_bc_seq++;
@@ -2313,6 +2333,14 @@ static int bmp_shift(const struct svc_cfg *cfg)
     return cfg->rpm >= 3000 && cfg->rpm <= 8000 ? cfg->rpm : MH_SHIFT_DEFAULT;
 }
 
+/* the look-ahead setting (sport-pred: off; anything else or no file: on) */
+static int bmp_pred_file(void)
+{
+    char pp[200], bb[8];
+    snprintf(pp, sizeof pp, "%s/sport-pred", g_dir);
+    return read_small(pp, bb, sizeof bb) > 1 && bb[0] == 'o' && bb[1] == 'f' ? 0 : 1;
+}
+
 static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
 {
     struct sp_cfg K;
@@ -2334,11 +2362,16 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
     u32 t_tyre_ask = 0, t_stopped = now_us();
     /* catching up with the engine (owner 14:39: the band lags the revs): the revs come ~N times a second (CD0) and a
        picture takes ~T ms to reach the HUD, so the band is drawn where the revs WILL be: rpm + slope x (age + T) */
-    int slope = 0, p_rpm = 0, pred = (int)env_num("SP_PRED", 0, 0, 1), lead_max = (int)env_num("SP_PREDMAX", 200, 0, 800),
-        pred_down = (int)env_num("SP_PREDDOWN", 0, 0, 1);
+    /* 2026-12-15 (owner: the band still trails the cluster): on by default now that each picture waits until drawn (no
+       queue on the car: 0 not confirmed), with the slope from every reading (g_bc_slope), at most 300 ms and 500 rpm
+       ahead. Sim (6WA draw 246 ms, a launch with shifts): rising lag median ~530 -> ~270 ms; one picture after a shift
+       up to ~1,200 rpm high (was ~840). sport-pred "off" (or SP_PRED=0) turns it off. */
+    int slope = 0, pred = (int)env_num("SP_PRED", bmp_pred_file(), 0, 1),
+        lead_max = (int)env_num("SP_PREDMAX", 300, 0, 800),
+        pred_down = (int)env_num("SP_PREDDOWN", 0, 0, 1), add_max = (int)env_num("SP_PREDADD", 500, 0, 2500);
     u32 bmp_min_us = env_num("SP_BMPMIN", 0, 0, 2000) * 1000u, sync_sum = 0, sync_n = 0, sync_max = 0, sync_miss = 0;
     int sync_on = (int)env_num("SP_SYNC", 1, 0, 1), nocrop = (int)env_num("SP_NOCROP", 0, 0, 1);
-    u32 p_seq = 0, p_us = 0, bc_n = 0, t_rate = now_us(), bc_rate = 0, ms_ema = 250;
+    u32 p_seq = 0, bc_n = 0, t_rate = now_us(), bc_rate = 0, ms_ema = 250;
     char gear = 0, d_gear = 1, d_mode[16], b[200];
     const char *mode_txt = "";
     u16 H = 19;
@@ -2530,18 +2563,9 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                     svc_log(b);
                 l_gcode = cfg->car.v[2];
             }
-            if (g_bc_seq != p_seq) { /* a new rev sample: its slope (rpm per second), smoothed */
-                u32 seq = g_bc_seq, us = g_bc_us;
-                int r = g_bc_rpm;
-                u32 dt = us - p_us;
-                if (p_seq && dt >= 20000u && dt <= 600000u) {
-                    int inst = sl_sdiv((r - p_rpm) * 1000, (int)(dt / 1000u));
-                    slope = (slope * 1 + inst * 3) >> 2;
-                } else if (dt > 600000u)
-                    slope = 0;
-                p_seq = seq;
-                p_us = us;
-                p_rpm = r;
+            if (g_bc_seq != p_seq) { /* a new rev sample (its slope comes from the receive thread: g_bc_slope) */
+                slope = g_bc_slope;
+                p_seq = g_bc_seq;
                 bc_n++;
             }
             if (now - t_rate >= 5000000u) {
@@ -2557,11 +2581,15 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                 if (add < 0 && !pred_down) /* a falling rev (a shift): the sample already shows the drop; guessing
                                               further down overshot in the simulation (sim 15:0x) */
                     add = 0;
-                if (add > 2500)
-                    add = 2500;
+                if (add > add_max) /* at most SP_PREDADD rpm ahead (500): a guess past a shift shows for a whole picture */
+                    add = add_max;
                 if (add < -2500)
                     add = -2500;
                 rpm += add;
+#ifdef HUDSIM
+                if (getenv("SIM_PREDLOG"))
+                    printf("pred: rpm %d slope %d lead %d add %d\n", rpm - add, slope, lead, add);
+#endif
                 if (rpm < 600)
                     rpm = 600;
                 if (rpm > 9000)
@@ -2746,6 +2774,9 @@ static int sp_session_bmp(struct svc_cfg *cfg, int dev, u32 *changes)
                 g_bmp_x = g_bmp_y = 0;
                 if (sync_on && op == HUD_OP_RESULTACK) { /* wait until it is drawn (see hud_drawn) */
                     int d = hud_drawn(H);
+#ifdef HUDSIM
+                    sim_shown(r);
+#endif
                     if (d < 0)
                         sync_miss++;
                     else {

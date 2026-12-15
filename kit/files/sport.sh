@@ -187,7 +187,7 @@ install)
   rm -rf $S; mkdir -p $S || die "cannot write $S"
   cp $DEV/libShiftLight.so $DEV/ShiftLight.manifest $DEV/ShiftLight.xml $S/ || die "copy failed"
   cp $DEV/hudsport-worker.so $S/shiftlight-worker.so || die "copy failed"
-  [ -d $P ] && for f in on sport-only manual-only shift-rpm car-map mode-names gear-ratios sport-text sport-box sport-tyres sport-tyre-scale sport-white sport-bar sport-layout sport-style sport-temps sport-tx sport-tyre-delay car-extra; do
+  [ -d $P ] && for f in on sport-only manual-only shift-rpm car-map mode-names gear-ratios sport-text sport-box sport-tyres sport-tyre-scale sport-white sport-bar sport-layout sport-style sport-temps sport-pred sport-tx sport-tyre-delay car-extra; do
     [ -f $P/$f ] && cp $P/$f $S/
   done
   chmod 755 $S/libShiftLight.so $S/shiftlight-worker.so

@@ -11,7 +11,11 @@ echo.
 echo   1 = Vong tua: M (thanh ngang, nhu truoc)
 echo   2 = Vong tua: Duong cong
 echo   3 = Nhiet do dau va nuoc lam mat
-set /p K=Chon 1, 2 hoac 3: 
+echo   4 = Tat du doan vong tua (vong tua tre hon nhung khong vuot qua khi sang so)
+echo   5 = Bat du doan vong tua (mac dinh: nhanh hon khoang 0,25 giay)
+set /p K=Chon 1, 2, 3, 4 hoac 5: 
+if "%K%"=="4" goto pred
+if "%K%"=="5" goto pred
 set S=m
 set T=off
 if "%K%"=="2" set S=curve
@@ -20,6 +24,15 @@ echo.>> "%OUT%"
 echo ===== %date% %time%  lenh: chon-giao-dien %S% nhiet-do %T% >> "%OUT%"
 echo Go mat khau root.
 ssh %SSHO% %HU% "%PICK% $O /bin/ksh -c 'P=/var/opt/hmi/data/ID5/Plugins/ShiftLight; [ -d $P ] || { echo chua cai app ShiftLight; exit 1; }; echo %S% > $P/sport-style; [ %T% = on ] && echo on > $P/sport-temps || echo off > $P/sport-temps; echo DA CHON: kieu $(cat $P/sport-style), nhiet do $(cat $P/sport-temps)'" 2>&1 | powershell -NoProfile -Command "$input | Tee-Object -Append -FilePath '%OUT%'"
+goto done
+:pred
+set PR=on
+if "%K%"=="4" set PR=off
+echo.>> "%OUT%"
+echo ===== %date% %time%  lenh: chon-giao-dien du-doan %PR% >> "%OUT%"
+echo Go mat khau root.
+ssh %SSHO% %HU% "%PICK% $O /bin/ksh -c 'P=/var/opt/hmi/data/ID5/Plugins/ShiftLight; echo %PR% > $P/sport-pred; echo DA CHON du doan vong tua: $(cat $P/sport-pred); kill $(cat /dev/shmem/shiftlight.pid 2>/dev/null) 2>/dev/null; echo worker chay lai trong khoang 20 giay'" 2>&1 | powershell -NoProfile -Command "$input | Tee-Object -Append -FilePath '%OUT%'"
+:done
 echo.
 echo Neu HUD khong doi sau vai giay: worker tren xe la ban cu, chay cai-hud-tx1.bat truoc.
 pause

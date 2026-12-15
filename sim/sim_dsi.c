@@ -583,6 +583,33 @@ int pull_rpm(int t)
             return pull_pt[i][1] + (pull_pt[i + 1][1] - pull_pt[i][1]) * (t - pull_pt[i][0]) / (pull_pt[i + 1][0] - pull_pt[i][0]);
     return 2300;
 }
+/* SIM_LAGLOG: the worker reports the revs of each rev picture once the cluster has drawn it (HUDSIM hook); during
+   SIM_PULL the lag is how long ago the engine had those revs (searched -1500..+500 ms around now; negative: drawn
+   ahead of the engine), printed as a worker log line for sim/scenarios.py */
+void sim_shown(int rpm)
+{
+    int now, t2, best = 99999, bt = 0, d, e;
+    if (!getenv("SIM_LAGLOG") || !getenv("SIM_PULL"))
+        return;
+    now = (int)(now_ms() - g_t0);
+    t2 = now - atoi(getenv("SIM_PULL"));
+    if (t2 < 0)
+        return;
+    if (getenv("SIM_LOOP")) /* the same pull again every SIM_LOOP ms, as the car thread plays it */
+        t2 %= atoi(getenv("SIM_LOOP"));
+    if (t2 < 1500)
+        return; /* the search would reach into the previous loop */
+    for (d = -500; d <= 1500; d += 5) {
+        e = pull_rpm(t2 - d) - rpm;
+        if (e < 0)
+            e = -e;
+        if (e < best)
+            best = e, bt = d;
+    }
+    printf("%7u s  shiftlight: sim: shown %d at %d ms, engine %d, lag %d ms (off %d)\n", (u32)now / 1000u, rpm, t2,
+           pull_rpm(t2), bt, best);
+    fflush(stdout);
+}
 static int pull_gear(int t) { return t < 2100 ? 1 : t < 4200 ? 2 : 3; }
 
 /* the car (SIM_CAR=1): revs, gear, mode, navigation, day/night, as the car and the plugin give them */

@@ -658,3 +658,15 @@ From kiem-tra-giao-dien (plugin log, worker log, events.log; engine idling in P,
   likely have stayed invisible. bmp_layers_off() now shows panel 1 again (also before the BMW navigation and at the
   end). SIM: hidden while we draw, shown when the route starts (scenario 8). Not yet with carplay-advanced in the car.
 - kiem-tra-giao-dien.bat also lists carplay-advanced's folders and the route files.
+
+## 2026-12-15 — the band trails the cluster: where the time goes, and the look-ahead
+
+- CAR log (09:30, engine idling): each rev reading 4–80 ms old (CD0 ~10 a second); a picture 255 ms all told, of which
+  246 ms waiting for the 6WA to draw it (ImageGetSize answer). So the cluster's drawing sets the pace (~4 pictures a
+  second, any size), and the band shows revs ~0.3–0.5 s old. The cluster's needle is drawn by the cluster itself.
+- The look-ahead (draw where the revs will be) had been off since 2026-12-04 (a laggy run before the draw-sync). Its
+  slope came from the drawing loop, which saw one reading in three. Now the slope is taken in the receive thread from
+  every reading (mean of the last two steps; a drop below -3000 rpm/s taken alone).
+- SIM (6WA draw 246 ms, launch with two shifts, sim/scenarios.py 9): rising lag median ~530 ms without, ~260–280 ms
+  with the look-ahead (300 ms, at most +500 rpm ahead). Cost: the one picture after a shift can stand ~1,200 rpm
+  high (~840 without). Now on by default; sport-pred "off" (chon-giao-dien.bat 4/5) turns it off. Not yet on the car.
